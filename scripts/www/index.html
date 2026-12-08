@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>房屋人员管理</title>
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+        }
+
+        body {
+            background: #f3f4f6;
+            padding: 12px;
+            font-size: 15px;
+        }
+
+        .card {
+            background: #fff;
+            border-radius: 10px;
+            padding: 14px;
+            margin-bottom: 12px;
+            box-shadow: 0 1px 3px #00000015;
+        }
+
+        .title {
+            font-size: 17px;
+            font-weight: bold;
+            margin-bottom: 10px;
+        }
+
+        .tip-empty {
+            text-align: center;
+            color: #666;
+            padding: 30px 10px;
+        }
+
+        input,
+        select {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            margin: 6px 0;
+            font-size: 15px;
+        }
+
+        .btn-group {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin: 8px 0;
+        }
+
+        button {
+            padding: 9px 12px;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            cursor: pointer;
+        }
+
+        .btn-primary {
+            background: #2563eb;
+            color: #fff;
+        }
+
+        .btn-danger {
+            background: #dc2626;
+            color: #fff;
+        }
+
+        .btn-default {
+            background: #e5e7eb;
+            color: #111;
+        }
+
+        .tab-wrap {
+            display: flex;
+            margin-bottom: 10px;
+        }
+
+        .tab {
+            flex: 1;
+            text-align: center;
+            padding: 10px;
+            background: #e5e7eb;
+        }
+
+        .tab.active {
+            background: #2563eb;
+            color: white;
+        }
+
+        .panel {
+            display: none;
+        }
+
+        .panel.active {
+            display: block;
+        }
+
+        .person-item {
+            border: 1px solid #eee;
+            border-radius: 8px;
+            padding: 10px;
+            margin: 8px 0;
+        }
+
+        .person-header {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 6px;
+        }
+
+        .modal-mask {
+            position: fixed;
+            inset: 0;
+            background: rgba(0, 0, 0, 0.4);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 10px;
+            z-index: 99;
+            display: none;
+        }
+
+        .modal {
+            background: #fff;
+            width: 100%;
+            max-width: 420px;
+            border-radius: 10px;
+            padding: 16px;
+        }
+
+        .mask-show {
+            display: flex;
+        }
+
+        .tag {
+            display: inline-block;
+            font-size: 12px;
+            padding: 2px 6px;
+            border-radius: 4px;
+            margin-right: 4px;
+        }
+
+        .tag-zk {
+            background: #dbeafe;
+            color: #1d4ed8;
+        }
+
+        .tag-ld {
+            background: #fef3c7;
+            color: #d97706;
+        }
+
+        .tag-wc {
+            background: #fee2e2;
+            color: #dc2626;
+        }
+
+        .status-bar {
+            font-size: 13px;
+            color: #444;
+            margin: 8px 0;
+        }
+
+        .tag-wrap {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin: 6px 0;
+        }
+
+        .door-tag {
+            padding: 7px 13px;
+            border: 1px solid #d1d5db;
+            background: #fff;
+            border-radius: 16px;
+            font-size: 14px;
+            cursor: pointer;
+            color: #333;
+        }
+
+        .door-tag.active {
+            background: #2563eb;
+            color: #fff;
+            border-color: #2563eb;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="card">
+        <div class="title">📂 数据源管理</div>
+        <div class="status-bar" id="dbStatus">状态：尚未加载数据，请上传Excel文件</div>
+        <input type="file" accept=".xls,.xlsx" id="uploadHouseFile">
+        <label>↑选择【房屋管理模板.xlsx】（注意：表格第2行为真正表头）</label>
+        <input type="file" accept=".xls,.xlsx" id="uploadPersonFile">
+        <label>↑选择【人员信息.xls】</label>
+        <div class="btn-group">
+            <button class="btn-primary" id="btnExport">导出全部数据Excel</button>
+            <button class="btn-danger" id="btnClearCache">清空本地缓存</button>
+        </div>
+    </div>
+
+    <div id="emptyTip" class="card tip-empty">
+        <div style="font-size:16px;margin-bottom:10px;">暂无本地数据</div>
+        <div>请上传房屋管理模板.xlsx 和人员信息.xls<br>上传后自动缓存到本地，下次打开自动读取缓存</div>
+    </div>
+
+    <div id="mainApp" style="display:none;">
+        <div class="tab-wrap">
+            <div class="tab active" data-tab="houseQuery">按房屋查询</div>
+            <div class="tab" data-tab="personQuery">按人员查询</div>
+        </div>
+
+        <!--按房屋查询-->
+        <div class="panel active" id="houseQuery">
+            <div class="card">
+                <div class="title">房屋条件</div>
+                <select id="selBuilding">
+                    <option value="">--选择建筑--</option>
+                </select>
+                <select id="selFloor">
+                    <option value="">--全部楼层--</option>
+                </select>
+                <select id="selUnit">
+                    <option value="">--全部单元--</option>
+                </select>
+                <div id="doorTagWrap" class="tag-wrap"></div>
+                <div class="btn-group">
+                    <button class="btn-default" id="btnResetHouse">重置</button>
+                </div>
+            </div>
+            <div id="houseResult"></div>
+        </div>
+
+        <!--按人员查询-->
+        <div class="panel" id="personQuery">
+            <div class="card">
+                <div class="title">人员搜索（姓名/身份证片段）</div>
+                <input placeholder="输入姓名或者身份证片段" id="inputPersonKeyword">
+                <div class="btn-group">
+                    <button class="btn-primary" id="btnSearchPerson">搜索</button>
+                    <button class="btn-default" id="btnResetPerson">重置</button>
+                </div>
+            </div>
+            <div id="personResult"></div>
+        </div>
+    </div>
+
+    <!--编辑弹窗-->
+    <div class="modal-mask" id="editModal">
+        <div class="modal">
+            <div class="title" id="modalTitle">新增人员</div>
+            <input type="hidden" id="editId">
+            <input placeholder="姓名 *" id="editName">
+            <select id="editPopType">
+                <option value="常住人口">常住人口</option>
+                <option value="流动人口">流动人口</option>
+                <option value="外出人口">外出人口</option>
+            </select>
+            <input placeholder="民族" id="editNation">
+            <input placeholder="身份证号" id="editIdCard">
+            <input placeholder="手机号" id="editPhone">
+            <input placeholder="建筑名称 *" id="editBuilding">
+            <input placeholder="所在楼层 *" id="editFloor">
+            <input placeholder="单元" id="editUnit">
+            <input placeholder="门牌号 *" id="editDoorNo">
+            <div class="btn-group">
+                <button class="btn-primary" id="btnSaveEdit">保存</button>
+                <button class="btn-default" id="btnCancelEdit">取消</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ========= IndexedDB本地缓存 =========
+        const DB_NAME = "HousePersonDB";
+        const DB_VERSION = 1;
+        let db;
+        let houseList = [];
+        let personList = [];
+
+        //打开数据库
+        function openDB() {
+            return new Promise((resolve, reject) => {
+                const req = indexedDB.open(DB_NAME, DB_VERSION);
+                req.onupgradeneeded = e => {
+                    db = e.target.result;
+                    if (!db.objectStoreNames.contains("house")) db.createObjectStore("house", { keyPath: "id", autoIncrement: true });
+                    if (!db.objectStoreNames.contains("person")) db.createObjectStore("person", { keyPath: "id", autoIncrement: true });
+                };
+                req.onsuccess = e => { db = e.target.result; resolve(db); };
+                req.onerror = e => reject(e);
+            })
+        }
+
+        // 读写封装
+        async function saveHouse(arr) {
+            const tx = db.transaction("house", "readwrite");
+            const store = tx.objectStore("house");
+            await clearStore(store);
+            arr.forEach(item => store.add(item));
+            await waitTx(tx);
+        }
+        async function savePerson(arr) {
+            const tx = db.transaction("person", "readwrite");
+            const store = tx.objectStore("person");
+            await clearStore(store);
+            arr.forEach(item => store.add(item));
+            await waitTx(tx);
+        }
+        async function loadHouse() {
+            return await getAll(db.transaction("house"), "house");
+        }
+        async function loadPerson() {
+            return await getAll(db.transaction("person"), "person");
+        }
+        async function clearAllDB() {
+            const tx1 = db.transaction("house", "readwrite");
+            await clearStore(tx1.objectStore("house"));
+            const tx2 = db.transaction("person", "readwrite");
+            await clearStore(tx2.objectStore("person"));
+            await waitTx(tx1); await waitTx(tx2);
+        }
+        function clearStore(store) {
+            return new Promise(res => { const c = store.clear(); c.onsuccess = () => res(); })
+        }
+        function waitTx(tx) {
+            return new Promise(res => { tx.oncomplete = () => res(); })
+        }
+        function getAll(tx, storeName) {
+            return new Promise(res => {
+                const s = tx.objectStore(storeName);
+                const all = s.getAll();
+                all.onsuccess = e => res(e.target.result);
+            })
+        }
+
+        //去除对象所有key的首尾空格
+        function trimObjectKeys(obj) {
+            const newObj = {};
+            for (let key in obj) {
+                const newKey = String(key).trim();
+                let val = obj[key];
+                if (typeof val === 'string') val = val.trim();
+                newObj[newKey] = val;
+            }
+            return newObj;
+        }
+
+        // ===== 房屋-人员关联键归一化：消除空格、中文/阿拉伯数字单元、数字/文本门牌等格式差异 =====
+        function normStr(v) {
+            return String(v == null ? "" : v).replace(/\s+/g, "");
+        }
+        function normFloor(v) {
+            const n = Number(v);
+            return isNaN(n) ? 0 : n;
+        }
+        function normUnit(v) {
+            let s = normStr(v).replace(/单元/g, "");
+            const cn = { "一": "1", "二": "2", "三": "3", "四": "4", "五": "5", "六": "6", "七": "7", "八": "8", "九": "9", "十": "10" };
+            let res = "";
+            for (const ch of s) { res += (cn[ch] !== undefined ? cn[ch] : ch); }
+            return res;
+        }
+        // 生成“建筑|楼层|单元|门牌”关联键
+        function joinKey(h) {
+            return [normStr(h.building), normFloor(h.floor), normUnit(h.unit), normStr(h.doorNo)].join("|");
+        }
+
+        // 防抖：高频切换筛选时延迟合并执行，避免重复刷新
+        function debounce(fn, delay = 200) {
+            let t;
+            return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), delay); };
+        }
+
+        // 人员去重键：优先按身份证号（去空格、转大写）；无身份证号时退回房屋关联键
+        function personDedupKey(x) {
+            const id = String(x.idCard == null ? "" : x.idCard).replace(/\s+/g, "").toUpperCase();
+            return id ? "ID:" + id : "ROOM:" + joinKey(x);
+        }
+        function dedupPerson(list) {
+            const seen = new Set();
+            return list.filter(x => { const k = personDedupKey(x); if (seen.has(k)) return false; seen.add(k); return true; });
+        }
+
+        //======== DOM元素 =====
+        const elEmptyTip = document.getElementById("emptyTip");
+        const elMainApp = document.getElementById("mainApp");
+        const elDbStatus = document.getElementById("dbStatus");
+
+        // 初始化
+        (async function init() {
+            await openDB();
+            houseList = (await loadHouse()).filter(h => h && h.building && String(h.doorNo || "").trim());
+            personList = dedupPerson((await loadPerson()).filter(p => p && String(p.name || "").trim()));
+            if (houseList.length > 0 || personList.length > 0) {
+                renderApp();
+            } else {
+                showEmpty();
+            }
+            bindEvents();
+        })();
+
+        function showEmpty() {
+            elEmptyTip.style.display = "block";
+            elMainApp.style.display = "none";
+            elDbStatus.innerText = "状态：无缓存数据，请上传Excel";
+        }
+        function renderApp() {
+            elEmptyTip.style.display = "none";
+            elMainApp.style.display = "block";
+            elDbStatus.innerText = `状态：本地缓存，房屋${houseList.length}条，人员${personList.length}条`;
+            renderBuildingSelect();
+            renderFloorSelect();
+            renderUnitSelect();
+            renderDoorSelect();
+            applyDefaultFilters();
+            searchHouse();
+        }
+
+        // 单元默认选中“一单元”，不存在则取第一个可用单元
+        function setDefaultUnit() {
+            const selU = document.getElementById("selUnit");
+            const unitOption = [...selU.options].find(o => o.value === "一单元");
+            selU.value = unitOption ? "一单元" : (selU.options.length > 1 ? selU.options[1].value : "");
+        }
+
+        // 默认筛选：第一栋楼、第一层、一单元
+        function applyDefaultFilters() {
+            const selB = document.getElementById("selBuilding");
+            const selF = document.getElementById("selFloor");
+            if (selB.options.length > 1) selB.value = selB.options[1].value;
+            if (selF.options.length > 1) selF.value = selF.options[1].value;
+            setDefaultUnit();
+            renderDoorSelect();
+        }
+
+        //解析房屋excel：自动定位表头行（兼容标题行在第1行/第2行），按列名取数
+        document.getElementById("uploadHouseFile").addEventListener("change", async e => {
+            const f = e.target.files[0];
+            if (!f) return;
+            const buf = await f.arrayBuffer();
+            const wb = XLSX.read(buf);
+            const sheet = wb.Sheets[wb.SheetNames[0]];
+            // header:1 返回二维数组（每行是一个数组），按列索引取值，避免 header:1 下按列名取到 undefined
+            const rawJson = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" });
+
+            // 定位表头行：找包含“门牌号”的那一行
+            let headerIdx = rawJson.findIndex(r => Array.isArray(r) && r.some(c => String(c).includes("门牌号")));
+            if (headerIdx < 0) headerIdx = 0;
+            const headerRow = rawJson[headerIdx].map(x => String(x == null ? "" : x).trim());
+
+            // 列名→列索引（带常见别名）
+            function colOf(names) {
+                for (const n of names) { const idx = headerRow.indexOf(n); if (idx >= 0) return idx; }
+                return -1;
+            }
+            const ciBuilding = colOf(["建筑名称", "所属建筑/楼栋", "楼栋"]);
+            const ciFloor = colOf(["所在楼层", "楼层"]);
+            const ciUnit = colOf(["单元", "所属单元"]);
+            const ciDoor = colOf(["门牌号"]);
+            const ciCommunity = colOf(["所属小区/村组", "所属小区", "小区"]);
+            const ciType = colOf(["房型", "户型"]);
+
+            function cell(r, i) { return (i >= 0 && i < r.length) ? String(r[i] == null ? "" : r[i]).trim() : ""; }
+
+            const dataRows = rawJson.slice(headerIdx + 1);
+            houseList = dataRows.map(r => {
+                const building = cell(r, ciBuilding);
+                const unit = cell(r, ciUnit);
+                const doorNo = cell(r, ciDoor);
+                return {
+                    building: building,
+                    floor: isNaN(Number(cell(r, ciFloor))) ? 0 : Number(cell(r, ciFloor)),
+                    unit: unit,
+                    doorNo: doorNo,
+                    community: cell(r, ciCommunity),
+                    houseType: cell(r, ciType)
+                }
+            }).filter(x => !!x.building && !!x.doorNo);
+            // 按 建筑+楼层+单元+门牌 去重，避免同一房屋重复出卡片
+            {
+                const seen = new Set();
+                houseList = houseList.filter(x => { const k = joinKey(x); if (seen.has(k)) return false; seen.add(k); return true; });
+            }
+
+            alert(`过滤后有效房屋行数：${houseList.length}`);
+            await saveHouse(houseList);
+            e.target.value = null;
+            renderApp();
+            alert(`房屋解析成功，共${houseList.length}条，已存入本地缓存`);
+        })
+
+        //解析人员excel：自动定位表头行，按列索引取值（兼容标题行在第1/2行、列名别名）
+        document.getElementById("uploadPersonFile").addEventListener("change", async e => {
+            const f = e.target.files[0];
+            if (!f) return;
+            const buf = await f.arrayBuffer();
+            const wb = XLSX.read(buf);
+            const sheet = wb.Sheets[wb.SheetNames[0]];
+            const rawJson = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: "" });
+
+            let headerIdx = rawJson.findIndex(r => Array.isArray(r) && r.some(c => String(c).includes("姓名")));
+            if (headerIdx < 0) headerIdx = 0;
+            const headerRow = rawJson[headerIdx].map(x => String(x == null ? "" : x).trim());
+            function colOf(names) {
+                for (const n of names) { const idx = headerRow.indexOf(n); if (idx >= 0) return idx; }
+                return -1;
+            }
+            const ciPopType = colOf(["人口类型", "人员类型", "类型"]);
+            const ciName = colOf(["姓名"]);
+            const ciNation = colOf(["民族"]);
+            const ciIdCard = colOf(["身份证号", "身份证"]);
+            const ciPhone = colOf(["手机号", "电话", "联系电话"]);
+            const ciBuilding = colOf(["建筑名称", "所属建筑/楼栋", "楼栋"]);
+            const ciFloor = colOf(["所在楼层", "楼层"]);
+            const ciUnit = colOf(["单元", "所属单元"]);
+            const ciDoor = colOf(["门牌号"]);
+            function cell(r, i) { return (i >= 0 && i < r.length) ? String(r[i] == null ? "" : r[i]).trim() : ""; }
+
+            const dataRows = rawJson.slice(headerIdx + 1);
+            personList = dataRows.map(r => {
+                return {
+                    popType: cell(r, ciPopType),
+                    name: cell(r, ciName),
+                    nation: cell(r, ciNation),
+                    idCard: cell(r, ciIdCard),
+                    phone: cell(r, ciPhone),
+                    building: cell(r, ciBuilding),
+                    floor: isNaN(Number(cell(r, ciFloor))) ? 0 : Number(cell(r, ciFloor)),
+                    unit: cell(r, ciUnit),
+                    doorNo: cell(r, ciDoor)
+                }
+            }).filter(x => !!x.name);
+            // 按身份证号去重（无身份证号的退回房屋+姓名关联键），避免同一人员重复挂载
+            personList = dedupPerson(personList);
+            alert(`过滤后有效人员行数：${personList.length}`);
+
+            await savePerson(personList);
+            e.target.value = null;
+            renderApp();
+            alert(`人员解析成功，共${personList.length}条，已存入本地缓存`);
+        })
+
+        //导出全部excel
+        document.getElementById("btnExport").onclick = async () => {
+            const wb = XLSX.utils.book_new();
+            const wsHouse = XLSX.utils.json_to_sheet(houseList);
+            const wsPerson = XLSX.utils.json_to_sheet(personList);
+            XLSX.utils.book_append_sheet(wb, wsHouse, "房屋");
+            XLSX.utils.book_append_sheet(wb, wsPerson, "人员");
+            XLSX.writeFile(wb, "房屋人员_本地导出.xlsx");
+        }
+
+        //清空缓存
+        document.getElementById("btnClearCache").onclick = async () => {
+            if (!confirm("确认清空全部本地缓存？删除后需要重新上传Excel！")) return;
+            await clearAllDB();
+            houseList = []; personList = [];
+            showEmpty();
+            alert("缓存已清空");
+        }
+
+        //渲染建筑下拉
+        function renderBuildingSelect() {
+            const sel = document.getElementById("selBuilding");
+            const builds = [...new Set(houseList.map(i => i.building))];
+            sel.innerHTML = `<option value="">--选择建筑--</option>`;
+            builds.forEach(b => sel.innerHTML += `<option value="${b}">${b}</option>`);
+        }
+
+        //渲染楼层下拉（按房屋数据去重排序）
+        function renderFloorSelect() {
+            const sel = document.getElementById("selFloor");
+            const floors = [...new Set(houseList.map(i => Number(i.floor)))].filter(Boolean).sort((a, b) => a - b);
+            sel.innerHTML = `<option value="">--全部楼层--</option>`;
+            floors.forEach(f => sel.innerHTML += `<option value="${f}">${f}层</option>`);
+        }
+
+        //渲染单元下拉（仅列出有单元的房屋；随建筑/楼层联动）
+        function renderUnitSelect() {
+            const sel = document.getElementById("selUnit");
+            const build = document.getElementById("selBuilding").value;
+            const floor = Number(document.getElementById("selFloor").value || 0);
+            const pool = houseList.filter(h =>
+                (!build || h.building === build) &&
+                (floor <= 0 || Number(h.floor) === floor) &&
+                h.unit && String(h.unit).trim()
+            );
+            const units = [...new Set(pool.map(h => h.unit.trim()))];
+            sel.innerHTML = `<option value="">--全部单元--</option>`;
+            units.forEach(u => sel.innerHTML += `<option value="${u}">${u}</option>`);
+        }
+
+        //渲染门牌标签（随建筑/楼层/单元联动；无单元的房屋不显示；互斥单选）
+        function renderDoorSelect() {
+            const wrap = document.getElementById("doorTagWrap");
+            const build = document.getElementById("selBuilding").value;
+            const floor = Number(document.getElementById("selFloor").value || 0);
+            const unit = document.getElementById("selUnit").value.trim();
+            const pool = houseList.filter(h =>
+                (!build || h.building === build) &&
+                (floor <= 0 || Number(h.floor) === floor) &&
+                (!unit || h.unit === unit) &&
+                h.unit && String(h.unit).trim() &&
+                h.doorNo && String(h.doorNo).trim()
+            );
+            const doors = [...new Set(pool.map(h => h.doorNo.trim()))];
+            let cur = wrap.dataset.selected || "";
+            if (cur && !doors.includes(cur)) { cur = ""; wrap.dataset.selected = ""; }
+            wrap.innerHTML = "";
+            doors.forEach(d => {
+                const b = document.createElement("button");
+                b.type = "button";
+                b.className = "door-tag" + (d === cur ? " active" : "");
+                b.textContent = d;
+                b.dataset.door = d;
+                b.onclick = () => {
+                    if (b.classList.contains("active")) {
+                        // 第二次点击：取消选中，移除门牌筛选
+                        wrap.dataset.selected = "";
+                        b.classList.remove("active");
+                    } else {
+                        // 互斥：清除其余标签选中，仅选中当前
+                        wrap.dataset.selected = d;
+                        wrap.querySelectorAll(".door-tag").forEach(t => t.classList.remove("active"));
+                        b.classList.add("active");
+                    }
+                    debouncedSearch();
+                };
+                wrap.appendChild(b);
+            });
+        }
+
+        //tab切换
+        function bindEvents() {
+            document.querySelectorAll(".tab").forEach(tab => {
+                tab.onclick = () => {
+                    document.querySelectorAll(".tab").forEach(x => x.classList.remove("active"));
+                    tab.classList.add("active");
+                    const t = tab.dataset.tab;
+                    document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+                    document.getElementById(t).classList.add("active");
+                }
+            })
+            document.getElementById("selBuilding").onchange = () => { renderUnitSelect(); setDefaultUnit(); renderDoorSelect(); debouncedSearch(); };
+            document.getElementById("selFloor").onchange = () => { renderUnitSelect(); setDefaultUnit(); renderDoorSelect(); debouncedSearch(); };
+            document.getElementById("selUnit").onchange = () => { renderDoorSelect(); debouncedSearch(); };
+            document.getElementById("btnResetHouse").onclick = () => {
+                document.getElementById("selBuilding").value = "";
+                document.getElementById("selFloor").value = "";
+                document.getElementById("selUnit").value = "";
+                document.getElementById("doorTagWrap").dataset.selected = "";
+                document.getElementById("houseResult").innerHTML = "";
+                renderUnitSelect(); renderDoorSelect();
+            }
+            document.getElementById("btnSearchPerson").onclick = searchPerson;
+            document.getElementById("btnResetPerson").onclick = () => {
+                document.getElementById("inputPersonKeyword").value = "";
+                document.getElementById("personResult").innerHTML = "";
+            }
+            document.getElementById("btnCancelEdit").onclick = () => { document.getElementById("editModal").classList.remove("mask-show"); }
+            document.getElementById("btnSaveEdit").onclick = saveEditPerson;
+        }
+
+        //房屋查询逻辑
+        function searchHouse() {
+            const build = document.getElementById("selBuilding").value;
+            const floor = Number(document.getElementById("selFloor").value || 0);
+            const unit = document.getElementById("selUnit").value.trim();
+            const door = document.getElementById("doorTagWrap").dataset.selected || "";
+            let filterHouse = houseList.filter(h => {
+                if (build && h.building !== build) return false;
+                if (floor > 0 && h.floor !== floor) return false;
+                if (unit && h.unit !== unit) return false;
+                if (door && h.doorNo !== door) return false;
+                return true;
+            })
+            // 渲染层再按关联键去重，防止重复门牌/重复记录出两张卡片
+            {
+                const seen = new Set();
+                filterHouse = filterHouse.filter(h => { const k = joinKey(h); if (seen.has(k)) return false; seen.add(k); return true; });
+            }
+            const resDom = document.getElementById("houseResult");
+            if (filterHouse.length === 0) {
+                resDom.innerHTML = `<div class="card tip-empty">未找到匹配房屋</div>`;
+                return;
+            }
+            let html = "";
+            filterHouse.forEach(house => {
+                //匹配该房屋人员：建筑+楼层+单元+门牌号四字段完全匹配
+                const hk = joinKey(house);
+                const members = personList.filter(p => joinKey(p) === hk)
+                html += `
+        <div class="card">
+            <div class="title">🏠 ${house.building} ${house.floor}层 ${house.unit || "无单元"} ${house.doorNo}</div>
+            <div>小区：${house.community || "-"} | 房型：${house.houseType || "-"} | 在住：${members.length}人</div>
+            <div class="btn-group"><button class="btn-primary" onclick="openAddPerson('${house.building}',${house.floor},'${house.unit}','${house.doorNo}')">+添加人员</button></div>
+            ${members.map(p => renderPersonCard(p)).join("")}
+        </div>
+        `
+            })
+            resDom.innerHTML = html;
+        }
+
+        // 防抖后的房屋查询（供筛选切换与标签点击共用）
+        const debouncedSearch = debounce(searchHouse, 200);
+
+        //人员卡片渲染
+        function renderPersonCard(p) {
+            const hideId = p.idCard ? (p.idCard.slice(0, 6) + "********" + p.idCard.slice(-4)) : "";
+            let tagClass = "tag";
+            if (p.popType == "常住人口") tagClass += " tag-zk";
+            else if (p.popType == "流动人口") tagClass += " tag-ld";
+            else if (p.popType == "外出人口") tagClass += " tag-wc";
+            return `
+    <div class="person-item">
+        <div class="person-header">
+            <span><span class="${tagClass}">${p.popType || "未标注"}</span> <b>${p.name}</b> ${p.nation || ""}</span>
+            <div>
+                <button style="padding:3px 6px;font-size:12px" onclick='openEditPerson(${JSON.stringify(p).replaceAll('"', '&quot;')})'>编辑</button>
+                <button style="padding:3px 6px;font-size:12px" onclick="delPerson(${p.id})">删除</button>
+            </div>
+        </div>
+        <div>身份证：${hideId}</div>
+        <div>手机号：${p.phone ? `<a href="tel:${p.phone}">${p.phone}</a>` : "无"}</div>
+        <div style="font-size:13px;color:#555">所属：${p.building} ${p.floor}层 ${p.unit || ""} ${p.doorNo}</div>
+    </div>
+    `
+        }
+
+        //人员搜索
+        function searchPerson() {
+            const kw = document.getElementById("inputPersonKeyword").value.trim().toLowerCase();
+            if (!kw) { alert("请输入姓名或者身份证片段"); return; }
+            const filter = personList.filter(p => {
+                const n = (p.name || "").toLowerCase();
+                const idc = (p.idCard || "").toLowerCase();
+                return n.includes(kw) || idc.includes(kw);
+            })
+            const dom = document.getElementById("personResult");
+            if (filter.length === 0) {
+                dom.innerHTML = `<div class="card tip-empty">没有匹配人员</div>`;
+                return;
+            }
+            let html = "";
+            filter.forEach(p => {
+                html += renderPersonCard(p);
+            })
+            dom.innerHTML = html;
+        }
+
+        // 增删改后自动刷新当前可见的查询结果（保留已有筛选条件）
+        function refreshActiveResult() {
+            const houseActive = document.getElementById("houseQuery").classList.contains("active");
+            const personActive = document.getElementById("personQuery").classList.contains("active");
+            if (houseActive) { searchHouse(); }
+            if (personActive) { const kw = document.getElementById("inputPersonKeyword").value.trim(); if (kw) searchPerson(); }
+        }
+
+        //打开新增人员弹窗
+        window.openAddPerson = function (build, floor, unit, door) {
+            document.getElementById("modalTitle").innerText = "新增人员";
+            document.getElementById("editId").value = "";
+            document.getElementById("editName").value = "";
+            document.getElementById("editPopType").value = "常住人口";
+            document.getElementById("editNation").value = "";
+            document.getElementById("editIdCard").value = "";
+            document.getElementById("editPhone").value = "";
+            document.getElementById("editBuilding").value = build;
+            document.getElementById("editFloor").value = floor;
+            document.getElementById("editUnit").value = unit;
+            document.getElementById("editDoorNo").value = door;
+            document.getElementById("editModal").classList.add("mask-show");
+        }
+
+        //打开编辑弹窗
+        window.openEditPerson = function (p) {
+            document.getElementById("modalTitle").innerText = "编辑人员";
+            document.getElementById("editId").value = p.id || "";
+            document.getElementById("editName").value = p.name || "";
+            document.getElementById("editPopType").value = p.popType || "常住人口";
+            document.getElementById("editNation").value = p.nation || "";
+            document.getElementById("editIdCard").value = p.idCard || "";
+            document.getElementById("editPhone").value = p.phone || "";
+            document.getElementById("editBuilding").value = p.building || "";
+            document.getElementById("editFloor").value = p.floor || "";
+            document.getElementById("editUnit").value = p.unit || "";
+            document.getElementById("editDoorNo").value = p.doorNo || "";
+            document.getElementById("editModal").classList.add("mask-show");
+        }
+
+        //保存编辑人员
+        async function saveEditPerson() {
+            const id = document.getElementById("editId").value;
+            const name = document.getElementById("editName").value.trim();
+            const popType = document.getElementById("editPopType").value;
+            const nation = document.getElementById("editNation").value.trim();
+            const idCard = document.getElementById("editIdCard").value.trim();
+            const phone = document.getElementById("editPhone").value.trim();
+            const building = document.getElementById("editBuilding").value.trim();
+            const floor = Number(document.getElementById("editFloor").value || 0);
+            const unit = document.getElementById("editUnit").value.trim();
+            const doorNo = document.getElementById("editDoorNo").value.trim();
+            if (!name || !building || !doorNo) { alert("姓名、建筑名称、门牌号不能为空"); return; }
+
+            if (id) {
+                //编辑
+                const idx = personList.findIndex(x => x.id == id);
+                if (idx >= 0) {
+                    personList[idx] = {
+                        id: Number(id), name, popType, nation, idCard, phone, building, floor, unit, doorNo
+                    }
+                }
+            } else {
+                //新增
+                const newItem = { name, popType, nation, idCard, phone, building, floor, unit, doorNo };
+                personList.push(newItem);
+            }
+            await savePerson(personList);
+            personList = await loadPerson(); // 取回数据库分配的 id，保证编辑/删除可用
+            document.getElementById("editModal").classList.remove("mask-show");
+            elDbStatus.innerText = `状态：本地缓存，房屋${houseList.length}条，人员${personList.length}条`;
+            refreshActiveResult();
+            alert("保存成功！");
+        }
+
+        //删除人员
+        window.delPerson = async function (pid) {
+            const item = personList.find(x => x.id === pid);
+            if (!item) return;
+            if (!confirm(`确定删除人员【${item.name}】吗？`)) return;
+            personList = personList.filter(x => x.id !== pid);
+            await savePerson(personList);
+            personList = await loadPerson();
+            elDbStatus.innerText = `状态：本地缓存，房屋${houseList.length}条，人员${personList.length}条`;
+            refreshActiveResult();
+            alert("已删除");
+        }
+    </script>
+</body>
+
+</html>
